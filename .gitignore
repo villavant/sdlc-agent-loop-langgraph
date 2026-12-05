@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+data/
+vault/raw/
+.pytest_cache/
+evals/last_report.json
+# corridas y workspaces propios: no se reparten con el proyecto
+artifacts/*/
+vault/projects/
+infra/azure.env

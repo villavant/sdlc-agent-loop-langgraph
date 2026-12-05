@@ -1,0 +1,26 @@
+# Desarrollo local con contenedor (en Azure no se usa compose: la Web App corre
+# la misma imagen). Datos en carpetas del repo, igual que sin Docker.
+#   docker compose up --build            -> http://localhost:8200
+#   AGENT_CLIS=1 docker compose up --build   (incluye Claude Code y Copilot CLI)
+services:
+  sdlc:
+    build:
+      context: .
+      args:
+        AGENT_CLIS: ${AGENT_CLIS:-0}
+    ports:
+      - "8200:8200"
+    env_file: .env
+    environment:
+      # el Cerebro CIX corre en el equipo anfitrión (python brain/mcp_server.py --http)
+      CEREBRO_MCP_URL: ${CEREBRO_MCP_URL_DOCKER:-http://host.docker.internal:8765/mcp}
+      # los modelos locales de Ollama, también en el anfitrión
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL_DOCKER:-http://host.docker.internal:11434}
+      # dentro del contenedor no hay `az login`: con Foundry, usar AZURE_FOUNDRY_API_KEY
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data:/app/data
+      - ./artifacts:/app/artifacts
+      - ./vault:/app/vault
+      - ./recordings:/app/recordings

@@ -1,0 +1,19 @@
+.venv
+**/__pycache__
+**/node_modules
+frontend/dist
+.env
+.env.*
+data
+artifacts
+vault
+recordings
+.pytest_cache
+.DS_Store
+# no hacen falta en la imagen
+evals
+docs
+infra
+.qodo
+.vscode
+*.tgz

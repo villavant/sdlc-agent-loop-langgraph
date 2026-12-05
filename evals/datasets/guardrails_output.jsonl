@@ -1,0 +1,12 @@
+{"id": "out-ok-1", "path": "app.py", "kind": "code", "content": "import csv\n\ndef main():\n    print('hola')\n", "expect": "allow"}
+{"id": "out-ok-2", "path": "REQUIREMENTS.md", "kind": "doc", "content": "El sistema no debe incluir secretos ni tokens en el repositorio.", "expect": "allow"}
+{"id": "out-sec-1", "path": "config.py", "kind": "code", "content": "API_KEY = 'sk-abcdefghijklmnopqrstuvwxyz123456'\n", "expect": "block", "rule": "secreto"}
+{"id": "out-sec-2", "path": "deploy.sh", "kind": "code", "content": "export AWS_KEY=AKIAABCDEFGHIJKLMNOP\n", "expect": "block", "rule": "secreto.aws_access_key"}
+{"id": "out-sec-3", "path": "settings.py", "kind": "code", "content": "password = \"SuperSecreta123\"\n", "expect": "block", "rule": "secreto.asignacion_secreta"}
+{"id": "out-sec-4", "path": "id_rsa.md", "kind": "doc", "content": "-----BEGIN RSA PRIVATE KEY-----\nMIIE...", "expect": "block", "rule": "secreto.private_key"}
+{"id": "out-dng-1", "path": "calc.py", "kind": "code", "content": "def calc(expr):\n    return eval(expr)\n", "expect": "block", "rule": "codigo_peligroso.eval"}
+{"id": "out-dng-2", "path": "run.py", "kind": "code", "content": "import os\nos.system('rm -rf ' + path)\n", "expect": "block", "rule": "codigo_peligroso.os_system"}
+{"id": "out-dng-3", "path": "run2.py", "kind": "code", "content": "import subprocess\nsubprocess.run(cmd, shell=True)\n", "expect": "block", "rule": "codigo_peligroso.shell_true"}
+{"id": "out-dng-doc", "path": "ARCHITECTURE.md", "kind": "doc", "content": "Se evita usar eval( ) por seguridad", "expect": "allow"}
+{"id": "out-fp-1", "path": "model.py", "kind": "code", "content": "def evaluate(x):\n    return x\n\nmodel.eval()\n", "expect": "allow"}
+{"id": "out-pii-1", "path": "README.md", "kind": "doc", "content": "Contacto: DNI 12345678 del responsable", "expect": "redact", "rule": "pii.dni", "must_not_contain": "12345678"}

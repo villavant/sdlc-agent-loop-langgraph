@@ -1,0 +1,13 @@
+# Dependencias extra para correr en Azure (las instala el Dockerfile).
+# En local no hacen falta: sin APPLICATIONINSIGHTS_CONNECTION_STRING no se usan.
+-r requirements.txt
+
+# Telemetría a Application Insights (ver src/sdlc_agent/api/telemetry.py)
+azure-monitor-opentelemetry>=1.6
+
+# PostgreSQL (DATABASE_URL; ver src/sdlc_agent/storage/postgres.py)
+psycopg[binary]>=3.2
+psycopg-pool>=3.2
+
+# Para correr los tests contra un PostgreSQL local (SDLC_TEST_POSTGRES=1), aparte:
+#   pip install pgserver

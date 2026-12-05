@@ -1,0 +1,52 @@
+langchain>=0.3
+langgraph>=0.2
+
+# Servidor del dashboard (reemplaza el http.server stdlib). SQLite (para el
+# historial de corridas) es parte de la libreria estandar, no hace falta
+# driver aparte.
+fastapi>=0.115
+uvicorn>=0.32
+# FastAPI lo exige para declarar parametros de carga multipart (UploadFile/Form).
+python-multipart>=0.0.9
+
+# Integraciones de proveedor para langchain.chat_models.init_chat_model().
+# Instalar todas es barato (son wrappers finos); asi cualquier LLM_PROVIDER
+# de .env funciona sin tener que reinstalar nada durante el taller.
+langchain-openai>=0.2
+langchain-anthropic>=0.3
+langchain-groq>=0.2
+langchain-google-genai>=2.0
+langchain-ollama>=0.2
+# Microsoft Foundry (azure_foundry): Entra ID sin API key (identidad administrada en Azure, `az login` en local).
+azure-identity>=1.17
+
+# Observabilidad opcional (alternativa open-source a LangSmith, self-hosted
+# via Docker o cloud gestionado) — ver README.md. No es requisito duro: si
+# no se completan LANGFUSE_PUBLIC_KEY/LANGFUSE_SECRET_KEY en .env, se ignora.
+# >=3 porque el import cambió (langfuse.langchain, no langfuse.callback) y
+# la config pasó a leerse de LANGFUSE_BASE_URL en vez de LANGFUSE_HOST.
+langfuse>=3
+
+# Pin de una dependencia transitiva (la trae la cadena de LangChain/Langfuse,
+# no se pide directo): desde la 49.0.0, `cryptography` dejó de publicar
+# wheels precompilados para macOS Intel (x86_64) en PyPI, solo arm64. Sin
+# este pin, pip cae a compilarla desde código fuente (necesita Rust +
+# headers de OpenSSL) y falla en cualquier Mac Intel sin ese toolchain. La
+# 48.0.1 es la última versión con wheel para Intel.
+cryptography<49
+
+# --- Grafo de conocimiento, evals y harness (ver README: "Conocimiento, guardrails y harness") ---
+# networkx: el grafo se deriva del vault de markdown y se consulta en memoria (sin Docker ni base de grafos).
+networkx>=3
+# pypdf: lector de PDF para `python -m sdlc_agent.knowledge.ingest doc.pdf` (docx/md/html/txt no necesitan nada extra).
+pypdf>=4
+# pytest: evals determinísticos (`pytest evals/` o `python -m evals.run`) y el sandbox de tests generados.
+pytest>=8
+
+# Opcional: NeMo Guardrails (riel de tema en Colang). Se activa con GUARDRAILS_NEMO=1; sin instalarlo,
+# el adaptador se desactiva solo. Instalación pesada, por eso no va por defecto:
+#   pip install nemoguardrails
+
+# Cliente MCP para el Cerebro CIX (cerebro_mcp.py). Opcional en la práctica: sin
+# CEREBRO_MCP_DIR / CEREBRO_MCP_URL no se importa.
+mcp>=1.10

@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sdlc-agent"
+version = "0.1.0"
+description = "SDLC Agent Loop: equipo de agentes LangGraph de un requerimiento a código revisado"
+requires-python = ">=3.11"
+# Las dependencias viven en requirements.txt (comentadas, con pins por plataforma).
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+# los tests importan `sdlc_agent` sin instalar el paquete
+pythonpath = ["src"]
+testpaths = ["evals"]
