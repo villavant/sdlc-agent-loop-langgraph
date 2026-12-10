@@ -18,6 +18,7 @@ import AccessGate from "./components/AccessGate";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "./components/ui/tabs";
 import WorkspaceSwitcher from "./components/WorkspaceSwitcher";
 import { useLiveRun } from "./state/useLiveRun";
+import { startRun } from "./api";
 
 const NAV_ITEMS = [
   // el orden del menú es el de trabajo: primero se configura el workspace, después se ejecuta
@@ -169,7 +170,6 @@ function Dashboard() {
                   projectId={projectId}
                   onProjectChange={setProjectId}
                   projectsVersion={projectsVersion}
-                  onProjectsChanged={bumpProjects}
                   onConfigure={() => setTab("workspace")}
                   prefill={prefill}
                   hasRun={Boolean(live.runId)}
@@ -195,6 +195,20 @@ function Dashboard() {
                     onRepeat={(run) => {
                       if (run.project_id) setProjectId(run.project_id);
                       setPrefill({ text: run.requirement, nonce: Date.now() });
+                      setTab("live");
+                    }}
+                    onReplay={async (run) => {
+                      // Replay: repite los eventos grabados, sin API key. Se ve en Ejecutar,
+                      // en el workspace de la corrida original.
+                      const pid = run.project_id || projectId;
+                      if (pid) setProjectId(pid);
+                      const { ok, data } = await startRun({
+                        mode: "replay",
+                        speed: 1,
+                        source_run_id: run.run_id,
+                        project_id: pid || null,
+                      });
+                      if (!ok) return window.alert(`No se pudo reproducir: ${data.error || "error desconocido"}`);
                       setTab("live");
                     }}
                   />

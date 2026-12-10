@@ -1,0 +1,31 @@
+%% C4 · Nivel 1 · Contexto — notación C4 sobre flowchart de Mermaid
+flowchart TB
+    usuario(["<b>Integrante de equipo</b><br/>[Persona · rol SDLC.User]<br/><small>Crea su workspace, escribe un requerimiento<br/>y sigue la corrida en vivo</small>"])
+    admin(["<b>Administrador</b><br/>[Persona · rol SDLC.Admin]<br/><small>Configura integraciones y LLM por rol;<br/>ve todos los workspaces</small>"])
+
+    sdlc["<b>SDLC Agent Loop</b><br/>[Sistema · repo sdlc-agent-loop-langgraph]<br/><small>6 agentes LangGraph (PO, Arquitectura, Tech Lead,<br/>Developer, QA y Seguridad, DevOps) llevan un requerimiento<br/>a specs, código, tests y veredicto de revisión (SDD + Agent Loop)</small>"]
+
+    llm["<b>Proveedor de LLM</b><br/>[Sistema externo]<br/><small>Azure: Microsoft Foundry<br/>Local: Copilot CLI · Claude Code · Ollama<br/>OpenAI · Anthropic · Groq · Gemini</small>"]
+    entra["<b>Microsoft Entra ID</b><br/>[Sistema externo]<br/><small>Inicio de sesión (Easy Auth)<br/>y roles SDLC.Admin / SDLC.User</small>"]
+    github["<b>GitHub</b><br/>[Sistema externo · opcional]<br/><small>Un repo por workspace,<br/>un PR por corrida + Actions</small>"]
+    atlassian["<b>Jira y Confluence</b><br/>[Sistema externo · opcional]<br/><small>Historias por RF-xx<br/>y páginas por documento</small>"]
+    cerebro["<b>CIX Brain Graph</b><br/>[Sistema · repo cerebro-cix · opcional]<br/><small>Contexto curado de la solución<br/>y devolución de lo entregado</small>"]
+    obs["<b>Observabilidad</b><br/>[Sistema externo · opcional]<br/><small>Application Insights<br/>Langfuse · LangSmith</small>"]
+
+    usuario -- "Corre y revisa<br/>[HTTPS]" --> sdlc
+    admin -- "Administra<br/>[HTTPS]" --> sdlc
+    sdlc -- "Inicio de sesión<br/>[OIDC]" --> entra
+    sdlc -- "Razonamiento de cada fase<br/>[API · identidad administrada o CLI]" --> llm
+    sdlc -- "Publica repo y PR<br/>al pasar el Review gate [REST]" --> github
+    sdlc -. "Sincroniza historias<br/>y documentos [REST]" .-> atlassian
+    sdlc -. "Lee contexto y devuelve<br/>la entrega [MCP + token]" .-> cerebro
+    sdlc -. "Trazas y telemetría" .-> obs
+
+    classDef person fill:#08427B,stroke:#073B6F,color:#fff
+    classDef system fill:#1168BD,stroke:#0B4884,color:#fff
+    classDef container fill:#438DD5,stroke:#3C7FC0,color:#fff
+    classDef component fill:#85BBF0,stroke:#5D82A8,color:#000
+    classDef ext fill:#999999,stroke:#8A8A8A,color:#fff
+    class usuario,admin person
+    class sdlc,cerebro system
+    class llm,entra,github,atlassian,obs ext

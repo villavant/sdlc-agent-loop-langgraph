@@ -1,0 +1,54 @@
+%% C4 · Nivel 3 · Componentes de la Aplicación (src/sdlc_agent)
+flowchart TB
+    spa["<b>Dashboard</b><br/>[Contenedor: React]"]
+
+    subgraph app["Aplicación [Contenedor: Python · FastAPI]"]
+        direction TB
+        auth["<b>Autenticación y acceso</b><br/>[api/auth.py · api/access.py]<br/><small>Identidad de Easy Auth o código de taller;<br/>dueño por workspace (404 / 403)</small>"]
+        routers["<b>Routers REST</b><br/>[api/routers/*]<br/><small>runs · projects · knowledge ·<br/>llm_config · integrations · config</small>"]
+        sse["<b>Puente SSE + Hub</b><br/>[api/sse.py · core/events.py]<br/><small>Pub/sub en memoria;<br/>Recorder emite y persiste</small>"]
+        orq["<b>Orquestador</b><br/>[core/orchestrator.py]<br/><small>Un hilo por corrida (máx. MAX_CONCURRENT_RUNS);<br/>riel de entrada, pausas humanas, cierre</small>"]
+        agentes["<b>Grafo de agentes</b><br/>[core/graph.py · roles.py · skills.py]<br/><small>StateGraph: fases SDD + Review gate.<br/>Ver diagrama 3b</small>"]
+        guard["<b>Guardrails</b><br/>[guardrails/]<br/><small>Entrada: inyección, PII · salida: secretos,<br/>código peligroso, trazabilidad · reglas propias</small>"]
+        harness["<b>Harness</b><br/>[harness/]<br/><small>Gateway de herramientas: permisos por rol,<br/>hooks, sandbox de pytest, aprobación</small>"]
+        llmf["<b>Capa LLM</b><br/>[llm/factory.py · azure_foundry · copilot · claude_code]<br/><small>init_chat_model por rol o workspace</small>"]
+        kg["<b>Grafo de conocimiento</b><br/>[knowledge/]<br/><small>Ingesta de corridas y documentos al vault;<br/>grafo networkx de RF / CMP / T / H</small>"]
+        integ["<b>Integraciones</b><br/>[integrations/]<br/><small>github_publish · atlassian_sync · cerebro_mcp</small>"]
+        store["<b>Almacenamiento</b><br/>[storage/db.py · postgres.py]<br/><small>Misma API sobre SQLite o PostgreSQL</small>"]
+    end
+
+    db[("<b>Base de datos</b><br/>[PostgreSQL / SQLite]")]
+    files[("<b>Archivos</b><br/>[artifacts/ · vault/]")]
+    llm["<b>Proveedor de LLM</b><br/>[Sistema externo]"]
+    ext["<b>GitHub · Jira/Confluence · Cerebro</b><br/>[Sistemas externos · opcionales]"]
+
+    spa -- "REST [JSON]" --> auth
+    auth --> routers
+    spa -. "EventSource" .-> sse
+    routers -- "Inicia o continúa corrida" --> orq
+    routers -- "Consultas" --> store
+    routers -- "Diccionario y grafo 3D" --> kg
+    orq -- "Riel de entrada" --> guard
+    orq -- "invoke / resume" --> agentes
+    agentes -- "Valida salida" --> guard
+    agentes -- "write_file · run_tests" --> harness
+    agentes -- "stream()" --> llmf
+    orq -- "Recorder.emit()" --> sse
+    sse -- "Eventos" --> store
+    harness -- "Entregas" --> files
+    orq -- "ingest_run" --> kg
+    kg -- "Páginas markdown" --> files
+    orq -- "Al cerrar la corrida" --> integ
+    store --> db
+    llmf --> llm
+    integ --> ext
+
+    classDef person fill:#08427B,stroke:#073B6F,color:#fff
+    classDef system fill:#1168BD,stroke:#0B4884,color:#fff
+    classDef container fill:#438DD5,stroke:#3C7FC0,color:#fff
+    classDef component fill:#85BBF0,stroke:#5D82A8,color:#000
+    classDef ext fill:#999999,stroke:#8A8A8A,color:#fff
+    class spa,db,files container
+    class auth,routers,sse,orq,agentes,guard,harness,llmf,kg,integ,store component
+    class llm,ext ext
+    style app fill:none,stroke:#444,stroke-dasharray:6 4

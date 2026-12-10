@@ -1,6 +1,6 @@
 # HOW TO USE
 
-Guía para dejar funcionando esta demo en una carpeta nueva, partiendo del ZIP,
+Guía para dejar funcionando esta demo en una carpeta nueva, partiendo del repo (o del ZIP),
 usando **GitHub Copilot sin API key**: el proyecto le habla al CLI `copilot`
 que ya esté logueado en tu máquina (`LLM_PROVIDER=copilot`, ver
 [llm/copilot.py](src/sdlc_agent/llm/copilot.py)).
@@ -13,7 +13,7 @@ Qué es el proyecto y cómo está armado: [README.md](README.md).
 flowchart TD
     A["1. Requisitos: Python, Node, cuenta con Copilot"] --> B["2. Instalar el CLI de Copilot"]
     B --> C["3. copilot login"]
-    C --> D["4. Descomprimir el ZIP y crear el venv"]
+    C --> D["4. Clonar el repo (o ZIP) y crear el venv"]
     D --> E["5. pip install -r requirements.txt<br/>(backend)"]
     E --> F["6. npm install + npm run build<br/>(frontend)"]
     F --> G["7. .env.example a .env"]
@@ -21,14 +21,14 @@ flowchart TD
     H -- Si --> I["9. python server.py"]
     H -- No --> J["Seccion Problemas frecuentes"]
     J --> H
-    I --> K["10. http://127.0.0.1:8000<br/>Workspace, Ejecutar"]
+    I --> K["10. http://127.0.0.1:8200<br/>Workspace, Ejecutar"]
 ```
 
 ## 1. Requisitos
 
 | Qué | Para qué | Cómo verificar |
 |---|---|---|
-| Python 3.10 o superior | Backend (FastAPI + LangGraph) | `python --version` |
+| Python 3.11 o superior | Backend (FastAPI + LangGraph) | `python --version` |
 | Node.js 22 o superior | Dependencias del frontend y, si eliges npm, el CLI de Copilot | `node --version` |
 | Cuenta de GitHub con Copilot activo (Free sirve) | El LLM | github.com/settings/copilot |
 | PowerShell 7 (solo Windows) | Lo pide el CLI de Copilot | `pwsh --version` (si falta: `winget install Microsoft.PowerShell`) |
@@ -38,7 +38,7 @@ Notas:
 - Si tu Copilot viene de una **organización**, el administrador tiene que tener
   habilitado **Copilot CLI**. Si está deshabilitado, el CLI no funciona aunque
   la licencia exista.
-- Git no hace falta: el proyecto llega por ZIP.
+- Git solo hace falta si clonas el repositorio en vez de usar el ZIP.
 - Los comandos de abajo son de **Windows (PowerShell)**. En macOS/Linux cambian
   solo la activación del venv (`source .venv/bin/activate`), `python3` en vez de
   `python` y `cp` en vez de `Copy-Item`.
@@ -88,10 +88,14 @@ fine-grained en <https://github.com/settings/personal-access-tokens/new>, con
 cuenta **Copilot Requests**, y ponlo en el `.env` como `COPILOT_GITHUB_TOKEN`
 (paso 7). Un token clásico (`ghp_...`) no sirve.
 
-## 4. Descomprimir el ZIP y crear el entorno de Python
+## 4. Obtener el proyecto y crear el entorno de Python
 
 ```powershell
+# Opción A: clonar (repo privado: necesitas acceso y `gh auth login` o credenciales de git)
+git clone https://github.com/villavant/sdlc-agent-loop-langgraph.git
+# Opción B: ZIP
 Expand-Archive .\sdlc-agent-loop-langgraph.zip -DestinationPath .
+
 cd .\sdlc-agent-loop-langgraph
 
 python -m venv .venv
@@ -111,6 +115,7 @@ ejecutan con el venv activado.
 
 ```powershell
 pip install -r requirements.txt
+pip install -e .     # el paquete src/sdlc_agent, para las CLIs python -m sdlc_agent…
 ```
 
 Instala FastAPI, LangChain/LangGraph, los conectores de cada proveedor de LLM,
@@ -126,7 +131,7 @@ cd ..
 ```
 
 `npm run build` genera `frontend/dist/`, que es lo que sirve el servidor. **El
-ZIP ya trae `frontend/dist/` compilado**: si no tienes Node o `npm` está
+repo (y el ZIP) ya trae `frontend/dist/` compilado**: si no tienes Node o `npm` está
 bloqueado por el proxy, puedes saltarte este paso y el dashboard funciona igual.
 Solo lo necesitas si vas a modificar `frontend/src/`.
 
@@ -191,7 +196,7 @@ sequenceDiagram
 python server.py
 ```
 
-Abre <http://127.0.0.1:8000>. Otras opciones: `--port 8080`, `--host 0.0.0.0`
+Abre <http://127.0.0.1:8200>. Otras opciones: `--port 8080`, `--host 0.0.0.0`
 (para que otros equipos de la red entren; ver "Taller en grupo" en el
 [README](README.md)).
 
@@ -235,7 +240,7 @@ El dashboard tiene cuatro pestañas: **Workspace**, **Ejecutar**, **Historial** 
 | `npm install` falla | Proxy bloquea npm | Salta el paso 6: el ZIP ya trae `frontend/dist/` |
 | `SSL` / `CERTIFICATE_VERIFY_FAILED` | Proxy con inspección TLS | Exporta la CA corporativa en PEM y define `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE` y `NODE_EXTRA_CA_CERTS` |
 | El CLI no conecta | Proxy para Node | Define `HTTPS_PROXY` y `HTTP_PROXY` en la terminal (o en `.env`) antes de correr |
-| `Address already in use` | El puerto 8000 está ocupado | `python server.py --port 8080` |
+| `Address already in use` | El puerto 8200 está ocupado | `python server.py --port 8080` |
 | El dashboard dice que no hay build | Falta `frontend/dist/` | Ejecuta el paso 6 |
 
 Las variables de proxy y CA se pueden poner en `.env` o en la terminal:
@@ -277,11 +282,11 @@ Los evals corren sin LLM ni red; todos deben pasar.
 
 ## Checklist rápido
 
-- [ ] `python --version` (3.10+) y `node --version` (22+)
+- [ ] `python --version` (3.11+) y `node --version` (22+)
 - [ ] `copilot --version` responde y `copilot login` hecho
-- [ ] ZIP descomprimido y venv activo `(.venv)`
+- [ ] Repo clonado (o ZIP descomprimido) y venv activo `(.venv)`
 - [ ] `pip install -r requirements.txt` sin errores
 - [ ] `npm install` y `npm run build` en `frontend/` (o saltados: el ZIP trae `dist/`)
 - [ ] `.env` creado desde `.env.example` con `LLM_PROVIDER=copilot` y `LLM_MODEL=auto`
 - [ ] `copilot -p "Responde solo: OK" --model auto --available-tools ""` imprime `OK`
-- [ ] `python server.py` abre <http://127.0.0.1:8000> y una corrida **Live** completa
+- [ ] `python server.py` abre <http://127.0.0.1:8200> y una corrida **Live** completa

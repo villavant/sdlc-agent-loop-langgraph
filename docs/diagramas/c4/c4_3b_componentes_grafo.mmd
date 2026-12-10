@@ -1,0 +1,47 @@
+%% C4 · Nivel 3 · Componentes del Grafo de agentes (core/graph.py). Cada nodo de fase corre su propio Agent Loop.
+flowchart LR
+    subgraph grafo["Grafo de agentes [Componente: LangGraph StateGraph]"]
+        direction LR
+        spec["<b>specify</b><br/>[Product Owner]<br/><small>REQUIREMENTS.md<br/>RF-xx · CA-xx.y</small>"]
+        plan["<b>plan</b><br/>[Arquitecto/a · opcional]<br/><small>ARCHITECTURE.md<br/>CMP-xx · ADR</small>"]
+        tasks["<b>tasks</b><br/>[Tech Lead · opcional]<br/><small>TASKS.md · T-xx</small>"]
+        impl["<b>implement</b><br/>[Developer]<br/><small>Código y tests</small>"]
+        review{"<b>review</b><br/>[QA y Seguridad]<br/><small>QA_SECURITY.md<br/>REVIEW_GATE</small>"}
+        inter["<b>intervene</b><br/>[Persona]<br/><small>Reintentar con indicación,<br/>aceptar riesgo o cortar</small>"]
+        appr["<b>approval</b><br/>[Persona · REQUIRE_APPROVAL]"]
+        deploy["<b>deploy</b><br/>[DevOps · opcional]<br/><small>DEPLOYMENT.md (simulado)</small>"]
+        blocked["<b>blocked</b><br/><small>Fin sin entrega</small>"]
+    end
+
+    subgraph loop["Agent Loop dentro de cada fase [_run_role_with_retries]"]
+        direction TB
+        ctx["Arma contexto<br/><small>Constitution · skills ·<br/>artefactos previos · feedback QA</small>"]
+        act["Llama al LLM<br/><small>streaming</small>"]
+        ver["_validate<br/><small>protocolo ARCHIVO: · IDs ·<br/>guardrails de salida · tests en sandbox</small>"]
+        ctx --> act --> ver
+        ver -- "falla: reintenta" --> ctx
+    end
+
+    spec --> plan --> tasks --> impl --> review
+    review -- "PASA" --> appr
+    appr -- "aprobado" --> deploy
+    review -- "BLOQUEA<br/>(feedback de QA)" --> impl
+    review -- "Bloqueó el máximo<br/>de ciclos" --> inter
+    inter -- "reintentar" --> impl
+    inter -- "aceptar riesgo" --> appr
+    inter -- "cortar" --> blocked
+    impl -. "cada fase usa" .-> loop
+
+    classDef person fill:#08427B,stroke:#073B6F,color:#fff
+    classDef system fill:#1168BD,stroke:#0B4884,color:#fff
+    classDef container fill:#438DD5,stroke:#3C7FC0,color:#fff
+    classDef component fill:#85BBF0,stroke:#5D82A8,color:#000
+    classDef ext fill:#999999,stroke:#8A8A8A,color:#fff
+    classDef human fill:#08427B,stroke:#073B6F,color:#fff
+    classDef step fill:#ffffff,stroke:#5D82A8,color:#000
+    class spec,plan,tasks,impl,review,deploy component
+    class inter,appr human
+    class blocked ext
+    class ctx,act,ver step
+    style grafo fill:none,stroke:#444,stroke-dasharray:6 4
+    style loop fill:none,stroke:#444,stroke-dasharray:6 4

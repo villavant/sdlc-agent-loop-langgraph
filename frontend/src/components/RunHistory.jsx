@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Eye, History, Play, Repeat, RotateCw, Search } from "lucide-react";
+import { Eye, History, MonitorPlay, Play, Repeat, RotateCw, Search } from "lucide-react";
 import { getProjects, getRuns } from "../api";
 import { Card, CardTitle } from "./ui/card";
 import { Badge } from "./ui/badge";
@@ -69,7 +69,7 @@ function PhaseChips({ phases, status }) {
   );
 }
 
-export default function RunHistory({ projectId, onSelect, onRepeat }) {
+export default function RunHistory({ projectId, onSelect, onRepeat, onReplay }) {
   const [runs, setRuns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [workspaceNames, setWorkspaceNames] = useState({});
@@ -219,6 +219,11 @@ export default function RunHistory({ projectId, onSelect, onRepeat }) {
                 {onRepeat && r.requirement && r.status !== "running" && (
                   <Button size="sm" variant="ghost" onClick={() => onRepeat(r)} title="Lleva el requerimiento a Ejecutar para lanzarlo de nuevo">
                     <Repeat className="size-3.5" /> Repetir
+                  </Button>
+                )}
+                {onReplay && r.status !== "running" && (
+                  <Button size="sm" variant="ghost" onClick={() => onReplay(r)} title="Reproduce la corrida grabada en Ejecutar, sin API key">
+                    <MonitorPlay className="size-3.5" /> Reproducir
                   </Button>
                 )}
               </div>

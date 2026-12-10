@@ -94,6 +94,8 @@ def test_header_shows_what_the_roles_really_use(tmp_path, monkeypatch):
     c, _ = _client(tmp_path, monkeypatch)
     monkeypatch.setenv("LLM_PROVIDER", "groq")
     monkeypatch.setenv("LLM_MODEL", "openai/gpt-oss-120b")
+    # el PUT valida la key del proveedor: sin esto el test depende del .env local
+    monkeypatch.setenv("GROQ_API_KEY", "test")
     from sdlc_agent.core.roles import ROLES
 
     for r in ROLES:

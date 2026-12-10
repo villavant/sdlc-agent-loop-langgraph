@@ -1,0 +1,38 @@
+%% C4 · Diagrama dinámico · una corrida en vivo
+sequenceDiagram
+    actor U as Integrante de equipo
+    participant FE as Dashboard (React)
+    participant API as Aplicación (FastAPI)
+    participant OR as Orquestador (hilo)
+    participant G as Grafo de agentes
+    participant L as Proveedor de LLM
+    participant S as Base de datos + Archivos
+    participant X as GitHub / Jira / Cerebro
+    FE->>API: GET /api/events (SSE abierto)
+    U->>FE: requerimiento + "Iniciar"
+    FE->>API: POST /api/runs (workspace, stack)
+    API->>API: identidad (Easy Auth) · dueño del workspace
+    API->>OR: inicia hilo · 202
+    OR->>OR: riel de entrada (inyección, PII)
+    opt Cerebro configurado
+        OR->>X: contexto de la solución [MCP]
+    end
+    OR->>G: invoke(estado inicial)
+    loop specify → plan → tasks → implement → review
+        G->>L: stream(system prompt + contexto)
+        L-->>G: tokens
+        G-->>FE: message_delta [SSE]
+        G->>G: _validate + guardrails de salida (reintenta si falla)
+        G->>S: artefactos · eventos
+    end
+    alt REVIEW_GATE: BLOQUEA
+        G->>G: vuelve a implement con el feedback de QA
+    else bloqueó el máximo de ciclos
+        G-->>FE: pide decisión humana
+        U->>FE: reintentar / aceptar riesgo / cortar
+    end
+    OR->>S: ingest_run → vault
+    opt Review gate PASA
+        OR->>X: repo + PR · historias y páginas · entrega al Cerebro
+    end
+    OR-->>FE: run_complete [SSE]
