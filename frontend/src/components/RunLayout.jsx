@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Waypoints, MessagesSquare, FolderGit2, ShieldCheck, Layers, RefreshCw, MonitorPlay } from "lucide-react";
+import { Waypoints, MessagesSquare, FolderGit2, ShieldCheck, Layers, MonitorPlay } from "lucide-react";
 import SddProgressTrack from "./SddProgressTrack";
 import LoopBanner from "./LoopBanner";
 import BlockedBanner from "./BlockedBanner";
@@ -58,7 +58,8 @@ function SideTab({ value, icon: Icon, label, count, alert }) {
 // Vista de una corrida (en vivo o del historial): fases arriba, el chat de
 // los agentes como protagonista y la telemetría del harness en pestañas.
 export default function RunLayout({ run, live = false, runId = null }) {
-  const [side, setSide] = useState("harness");
+  // Resultado es lo primero que interesa; Harness solo se impone si hay algo que atender.
+  const [side, setSide] = useState(() => (run.artifacts.length ? "result" : "harness"));
   const [showDetails, setShowDetails] = useState(readShowDetails);
 
   const blocks = run.guardrails.filter((g) => g.action === "block").length;
@@ -71,6 +72,13 @@ export default function RunLayout({ run, live = false, runId = null }) {
   useEffect(() => {
     if (approvalPending) setSide("harness");
   }, [approvalPending]);
+
+  // Al aparecer el primer artefacto, el resultado pasa al frente (salvo que haya algo pendiente).
+  const hasArtifacts = run.artifacts.length > 0;
+  useEffect(() => {
+    if (hasArtifacts && !approvalPending) setSide((prev) => (prev === "harness" ? "result" : prev));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasArtifacts]);
 
   function toggleDetails() {
     setShowDetails((prev) => {
@@ -115,7 +123,7 @@ export default function RunLayout({ run, live = false, runId = null }) {
             chat={run.chat}
             typingPhase={run.typingPhase}
             showDetails={showDetails}
-            onShowArtifacts={() => setSide("artifacts")}
+            onShowArtifacts={() => setSide("result")}
             className="h-[60vh] lg:h-auto lg:flex-1"
           />
         </Card>
@@ -126,6 +134,7 @@ export default function RunLayout({ run, live = false, runId = null }) {
           className="flex min-w-0 flex-col lg:sticky lg:top-0 lg:max-h-[calc(100vh-110px)]"
         >
           <TabsList className="mb-2.5 gap-1.5">
+            <SideTab value="result" icon={MonitorPlay} label="Resultado" count={run.artifacts.length} />
             <SideTab
               value="harness"
               icon={ShieldCheck}
@@ -133,10 +142,7 @@ export default function RunLayout({ run, live = false, runId = null }) {
               count={run.guardrails.length + run.tools.length}
               alert={approvalPending ? "warn" : blocks || denied ? "err" : null}
             />
-            <SideTab value="context" icon={Layers} label="Contexto" count={run.contextWindows.length} />
-            <SideTab value="artifacts" icon={FolderGit2} label="Artefactos" count={run.artifacts.length} />
-            <SideTab value="preview" icon={MonitorPlay} label="Vista previa" />
-            <SideTab value="loop" icon={RefreshCw} label="Loop" />
+            <SideTab value="technical" icon={Layers} label="Técnico" count={run.contextWindows.length} />
           </TabsList>
           <div className="min-h-0 overflow-y-auto">
             <TabsContent value="harness">
@@ -152,33 +158,27 @@ export default function RunLayout({ run, live = false, runId = null }) {
                 />
               )}
             </TabsContent>
-            <TabsContent value="context">
-              {!run.contextWindows.length && !run.usage.length ? (
-                <Empty>Aquí verás qué contexto recibe cada agente en cada llamada.</Empty>
-              ) : (
-                <ContextWindowViewer contextWindows={run.contextWindows} usage={run.usage} />
-              )}
-            </TabsContent>
-            <TabsContent value="artifacts">
+            <TabsContent value="result" className="flex flex-col gap-[18px]">
               {!run.artifacts.length ? (
-                <Empty>Los archivos que generen los agentes aparecerán aquí.</Empty>
+                <Empty>Cuando los agentes generen código, aquí verás el resultado funcionando y sus archivos.</Empty>
               ) : (
-                <Card>
-                  <CardTitle className="flex items-center gap-1.5">
-                    <FolderGit2 className="size-3.5 text-accent" /> Artefactos generados · {run.artifacts.length}
-                  </CardTitle>
-                  <ArtifactsList artifacts={run.artifacts} />
-                </Card>
+                <>
+                  {previewRunId && side === "result" && <PreviewPanel runId={previewRunId} running={run.running} />}
+                  <Card>
+                    <CardTitle className="flex items-center gap-1.5">
+                      <FolderGit2 className="size-3.5 text-accent" /> Archivos generados · {run.artifacts.length}
+                    </CardTitle>
+                    <ArtifactsList artifacts={run.artifacts} />
+                  </Card>
+                </>
               )}
             </TabsContent>
-            <TabsContent value="preview">
-              {!previewRunId || !run.artifacts.length ? (
-                <Empty>Cuando los agentes generen código, aquí lo verás funcionando.</Empty>
+            <TabsContent value="technical" className="flex flex-col gap-[18px]">
+              {run.contextWindows.length || run.usage.length ? (
+                <ContextWindowViewer contextWindows={run.contextWindows} usage={run.usage} />
               ) : (
-                side === "preview" && <PreviewPanel runId={previewRunId} running={run.running} />
+                <Empty>Aquí verás qué contexto recibe cada agente en cada llamada.</Empty>
               )}
-            </TabsContent>
-            <TabsContent value="loop">
               <AgentLoopDiagram activeStep={run.loopStep} />
             </TabsContent>
           </div>

@@ -19,6 +19,8 @@ revisión, y todo se ve en vivo en un dashboard web.
 > **Para instalarlo y correrlo desde cero: [HOW_TO_USE.md](HOW_TO_USE.md).**
 > Documentación técnica con diagramas (stack, grafo, eventos, seguridad,
 > conocimiento, LLM): [docs/arquitectura-tecnologica/](docs/arquitectura-tecnologica/README.md).
+> Diagramas C4 (contexto, contenedores, componentes, flujo y despliegue en Azure):
+> [docs/diagramas/c4/](docs/diagramas/c4/README.md).
 
 ## Inicio rápido
 
@@ -30,7 +32,7 @@ pip install -e .                           # el paquete src/sdlc_agent (para las
 cd frontend; npm install; npm run build; cd ..   # frontend (el ZIP ya trae dist/)
 Copy-Item .env.example .env                 # LLM_PROVIDER=copilot, LLM_MODEL=auto
 copilot login                               # una vez, con el CLI de Copilot instalado
-python server.py                            # http://127.0.0.1:8000
+python server.py                            # http://127.0.0.1:8200
 ```
 
 El detalle de cada paso (CLI de Copilot, proxy, problemas frecuentes) está en
@@ -88,13 +90,13 @@ o con `python -m sdlc_agent.tools.export_graph` (pégalo en [mermaid.live](https
 
 ## Dashboard
 
-`python server.py` sirve el dashboard (React) en <http://127.0.0.1:8000>:
+`python server.py` sirve el dashboard (React) en <http://127.0.0.1:8200>:
 
 | Pestaña | Para qué |
 |---|---|
-| **Workspace** | Paso 1: usar un workspace existente o crear uno. Paso 2: usar la configuración preestablecida o personalizarla. Paso 3 (al personalizar): un asistente de 7 pasos |
-| **Ejecutar** | Escribir un requerimiento y correrlo en vivo (o en replay); chat por agente, barra SDD, Agent Loop, ventana de contexto y vista previa |
-| **Historial** | Corridas pasadas de todos los workspaces; se pueden volver a ver |
+| **Workspace** | Elegir o crear el workspace; ver el equipo, elegir el stack y correr con la configuración preestablecida o personalizarla en 5 pasos (Equipo, Reglas, Guardrails, Loop, LLM) |
+| **Ejecutar** | Escribir un requerimiento y correrlo; chat por agente, barra SDD y tres pestañas: Resultado (vista previa y archivos), Harness y Técnico (contexto y Agent Loop) |
+| **Historial** | Corridas pasadas de todos los workspaces; se pueden ver, repetir o reproducir (replay) |
 | **Conocimiento** | Diccionario y grafo 3D de requisitos, componentes, tareas y hallazgos |
 
 El dashboard original sigue disponible en `/legacy` (`dashboard.html`) como
@@ -200,7 +202,7 @@ código generado a la librería estándar más `fastapi`, `pydantic`,
 Cada grupo trabaja en su propio workspace y todos corren en paralelo sobre la
 misma instancia. Hay como mucho **una corrida activa por workspace** y
 `MAX_CONCURRENT_RUNS` (6) en total. El enlace
-`http://<host>:8000/?ws=<id-del-workspace>` abre el dashboard ya parado en ese
+`http://<host>:8200/?ws=<id-del-workspace>` abre el dashboard ya parado en ese
 workspace.
 
 En `.env`:
@@ -222,8 +224,8 @@ Con `SHARED_MODE=1`:
 - la configuración global (ruedita: integraciones y LLM por rol) queda de solo
   lectura: déjala lista antes de prender el modo compartido.
 
-Los grupos llegan por la misma red (`http://<ip-de-tu-laptop>:8000`) o con un
-túnel (`cloudflared tunnel --url http://localhost:8000`). Prueba el camino
+Los grupos llegan por la misma red (`http://<ip-de-tu-laptop>:8200`) o con un
+túnel (`cloudflared tunnel --url http://localhost:8200`). Prueba el camino
 elegido desde la red donde se va a usar: una red corporativa puede bloquear el
 túnel o el tráfico entre laptops.
 
@@ -272,8 +274,8 @@ Detalle y diagramas en
 
 ## Modo replay (sin LLM ni conexión)
 
-Pestaña **Historial** para volver a ver una corrida, o "Replay" en Ejecutar para
-retransmitirla a la velocidad que quieras. Por consola, con una grabación `.jsonl`:
+Pestaña **Historial**: "Ver" abre una corrida y "Reproducir" la retransmite en
+Ejecutar, sin API key. Por consola, con una grabación `.jsonl`:
 
 ```powershell
 python server.py --mode replay --file recordings\<corrida>.jsonl

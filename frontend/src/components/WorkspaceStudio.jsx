@@ -9,9 +9,7 @@ import {
   Play,
   Pencil,
   RotateCcw,
-  ShieldCheck,
   Copy,
-  FolderOpen,
   FolderPlus,
   ChevronLeft,
   ChevronRight,
@@ -85,17 +83,24 @@ const fmtBudget = (n) => (n == null ? "el del servidor (según el proveedor)" : 
 const CUSTOM_SECTIONS = ["constitution", "roles", "guardrails", "loop", "skills", "pipeline"];
 const isCustomized = (project) => CUSTOM_SECTIONS.some((key) => project?.config?.[key]);
 
-// Pasos de la personalización, en el orden en que se recorren.
+// Pasos de la personalización, en el orden en que se recorren. Cada paso
+// agrupa temas afines para que el recorrido sea corto.
 const STEPS = [
-  { id: "constitution", label: "Constitution" },
-  { id: "roles", label: "Agentes" },
-  { id: "pipeline", label: "Roles extra" },
-  { id: "skills", label: "Skills" },
+  { id: "equipo", label: "Equipo" }, // agentes + roles extra
+  { id: "reglas", label: "Reglas" }, // constitution + skills
   { id: "guardrails", label: "Guardrails" },
-  { id: "attempts", label: "Intentos" },
-  { id: "human", label: "Aprobaciones" },
+  { id: "loop", label: "Loop" }, // intentos + aprobaciones
   { id: "llm", label: "LLM" },
 ];
+// Temas sueltos (fichas, TeamChain) → el paso que los contiene.
+const STEP_OF = {
+  roles: "equipo",
+  pipeline: "equipo",
+  constitution: "reglas",
+  skills: "reglas",
+  attempts: "loop",
+  human: "loop",
+};
 
 function Stepper({ steps, current, onSelect }) {
   return (
@@ -192,10 +197,10 @@ function SkillsCard({ stackId, profiles, roles, value, onChange, limits, canPick
             ))}
           </select>
         ) : (
-          <strong className="text-foreground">{profile?.label || stackId}</strong>
+          <strong className="text-foreground">{profile?.label || stackId || "sin elegir"}</strong>
         )}
         <span className="text-muted-foreground">
-          {canPickStack ? "Define los skills de la plataforma; queda fijo desde la primera corrida." : "Fijo desde la primera corrida (para otro stack, duplica el workspace)."}
+          {canPickStack ? "Se cambia arriba, en “Tu equipo”." : "Fijo desde la primera corrida."}
         </span>
       </div>
       <div className="mb-1.5 text-[12.5px] font-semibold text-foreground">De la plataforma</div>
@@ -437,6 +442,18 @@ export default function WorkspaceStudio({ projectId, onProjectChange, projectsVe
     setMessage({ ok: true, text: `Listo: “${data.name}” tiene la misma configuración; su stack se elige en su primera corrida.` });
   }
 
+  // El stack se decide aquí (y solo aquí). Sin otros cambios pendientes se guarda
+  // al instante, para que Ejecutar ya lo muestre; si no, entra al borrador.
+  async function handleStackPick(stack) {
+    if (dirty) return edit({ stack });
+    setDraft((d) => ({ ...d, stack }));
+    const { ok, data } = await saveWorkspace(projectId, { config: { stack } });
+    if (!ok) return setMessage({ ok: false, text: data.error || "no se pudo guardar el stack" });
+    setMessage({ ok: true, text: "Stack guardado." });
+    await refresh();
+    onProjectsChanged?.();
+  }
+
   async function handleSave() {
     setSaving(true);
     const llm = draft.ownLlm
@@ -471,7 +488,7 @@ export default function WorkspaceStudio({ projectId, onProjectChange, projectsVe
               : null,
             ...stackPatch,
           }
-        : { llm, cerebro },
+        : { llm, cerebro, ...stackPatch },
     });
     setSaving(false);
     if (!ok) return setMessage({ ok: false, text: data.error || "no se pudo guardar" });
@@ -506,113 +523,89 @@ export default function WorkspaceStudio({ projectId, onProjectChange, projectsVe
     setLlmTest(data);
   }
 
-  const modeTile = (value, Icon, title, text, disabled = false) => (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={mode === value}
-      disabled={disabled}
-      onClick={() => setMode(value)}
-      className={cn(
-        "flex min-w-[220px] flex-1 items-start gap-2.5 rounded-lg border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-        mode === value ? "border-accent bg-panel" : "border-border bg-panel-2 hover:border-accent"
-      )}
+  const createForm = (
+    <form
+      className="flex flex-col gap-1"
+      onSubmit={(e) => {
+        e.preventDefault();
+        handleCreate();
+      }}
     >
-      <Icon className="mt-0.5 size-4 shrink-0 text-accent" />
-      <span>
-        <span className="block text-[13px] font-semibold text-foreground">{title}</span>
-        <span className="block text-[11.5px] text-muted-foreground">{text}</span>
-      </span>
-    </button>
+      <Label htmlFor="ws-new" className="text-[12px]">
+        Nombre del workspace nuevo
+      </Label>
+      <div className="flex max-w-[480px] gap-1.5">
+        <Input id="ws-new" placeholder="Ej: Grupo A · Alerta de consumo" value={newName} onChange={(e) => setNewName(e.target.value)} autoFocus />
+        <Button type="submit" variant="cta" disabled={!newName.trim()}>
+          <Plus className="size-3.5" /> Crear
+        </Button>
+        {projects.length > 0 && (
+          <Button type="button" variant="ghost" onClick={() => setMode("existing")}>
+            Cancelar
+          </Button>
+        )}
+      </div>
+      {message && !message.ok && <span className="text-[12px] text-err">{message.text}</span>}
+    </form>
   );
 
-  const header = (
-    <Card>
-      <CardTitle className="mb-1 flex items-center gap-1.5">
-        <SlidersHorizontal className="size-3.5 text-accent" /> Paso 1 · ¿Con qué workspace vas a trabajar?
-      </CardTitle>
-      <p className="m-0 mb-3 text-[11.5px] text-muted-foreground">
-        El workspace es el espacio de tu equipo: guarda su configuración, su repo y sus corridas (1 workspace = 1 producto).
-      </p>
-      <div role="radiogroup" className="flex flex-wrap gap-2">
-        {modeTile(
-          "existing",
-          FolderOpen,
-          "Usar uno existente",
-          projects.length ? `${projects.length} disponible${projects.length === 1 ? "" : "s"}` : "Todavía no hay ninguno",
-          projects.length === 0
-        )}
-        {modeTile("new", FolderPlus, "Crear uno nuevo", "Parte de la configuración preestablecida")}
-      </div>
+  const workspaceSelect = (
+    <select
+      id="ws-select"
+      aria-label="Workspace"
+      className={cn(selectClass, "max-w-[360px] font-medium")}
+      value={projectId || ""}
+      onChange={(e) => onProjectChange(e.target.value)}
+    >
+      <option value="">Elige un workspace…</option>
+      {projects.map((p) => (
+        <option key={p.id} value={p.id}>
+          {p.name}
+        </option>
+      ))}
+    </select>
+  );
 
-      {mode === "existing" ? (
-        <div className="mt-3 flex flex-col gap-1">
-          <Label htmlFor="ws-select" className="text-[11.5px]">
-            Workspace
-          </Label>
-          <select id="ws-select" className={cn(selectClass, "max-w-[480px]")} value={projectId || ""} onChange={(e) => onProjectChange(e.target.value)}>
-            <option value="">Elige un workspace…</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          {project && <WorkspaceRepo repo={project.repo} className="mt-1" />}
-          {project && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px]">
-              <span className="text-muted-foreground">
-                Stack:{" "}
-                <strong className="font-semibold text-foreground">
-                  {profiles.find((p) => p.id === project.config?.stack)?.label ||
-                    project.config?.stack ||
-                    (project.run_count ? "sin fijar todavía" : "se fija en la primera corrida")}
-                </strong>
-                {project.config?.stack && project.run_count ? ` · fijo (${project.run_count} corridas)` : ""}
-                {!project.config?.stack && project.suggested_stack
-                  ? ` · se fija en la próxima corrida (sugerido: ${
-                      profiles.find((p) => p.id === project.suggested_stack)?.label || project.suggested_stack
-                    })`
-                  : ""}
-              </span>
-              <button type="button" onClick={handleDuplicate} className="flex items-center gap-1 text-accent hover:underline">
-                <Copy className="size-3" /> Duplicar para otro stack
-              </button>
-            </div>
-          )}
-        </div>
-      ) : (
-        <form
-          className="mt-3 flex flex-col gap-1"
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleCreate();
-          }}
-        >
-          <Label htmlFor="ws-new" className="text-[11.5px]">
-            Nombre del workspace nuevo
-          </Label>
-          <div className="flex max-w-[480px] gap-1.5">
-            <Input id="ws-new" placeholder="Ej: Grupo A · Alerta de consumo" value={newName} onChange={(e) => setNewName(e.target.value)} />
-            <Button type="submit" variant="secondary" disabled={!newName.trim()}>
-              <Plus className="size-3.5" /> Crear
+  // Con un workspace elegido, elegir/crear se reduce a una línea.
+  const header =
+    project && mode === "existing" ? (
+      <div className="flex flex-wrap items-center gap-2">
+        <SlidersHorizontal className="size-4 text-accent" />
+        {workspaceSelect}
+        <Button variant="ghost" size="sm" onClick={() => setMode("new")}>
+          <FolderPlus className="size-3.5" /> Nuevo
+        </Button>
+        <WorkspaceRepo repo={project.repo} className="ml-auto" />
+      </div>
+    ) : (
+      <Card>
+        <CardTitle className="mb-1 flex items-center gap-1.5">
+          <SlidersHorizontal className="size-3.5 text-accent" /> ¿Con qué workspace vas a trabajar?
+        </CardTitle>
+        <p className="m-0 mb-3 text-[12.5px] text-muted-foreground">
+          El workspace es el espacio de tu equipo: guarda su configuración, su repo y sus corridas.
+        </p>
+        {mode === "existing" && projects.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {workspaceSelect}
+            <span className="text-[12px] text-muted-foreground">o</span>
+            <Button variant="secondary" onClick={() => setMode("new")}>
+              <FolderPlus className="size-3.5" /> Crear uno nuevo
             </Button>
           </div>
-          {message && !message.ok && <span className="text-[12px] text-err">{message.text}</span>}
-        </form>
-      )}
-    </Card>
-  );
+        ) : (
+          createForm
+        )}
+      </Card>
+    );
 
   if (mode === "new" || !project || !draft || !meta) {
     return (
       <div className="flex flex-col gap-[18px]">
-        {header}
-        <Card className="text-[12.5px] text-muted-foreground">
-          {mode === "new"
-            ? "Al crearlo, el workspace queda listo para correr con la configuración preestablecida. Después decides si lo personalizas, paso a paso."
-            : "Cada grupo trabaja en su propio workspace: ahí define su Constitution, la ficha de cada agente, sus guardrails, los límites del loop y con qué LLM corre. Elige uno existente para continuar."}
-        </Card>
+        {project && mode === "new" ? <Card>{createForm}</Card> : header}
+        <p className="m-0 text-[12.5px] text-muted-foreground">
+          Un workspace nuevo queda listo para correr con la configuración preestablecida. Después decides si lo personalizas.
+        </p>
       </div>
     );
   }
@@ -629,24 +622,18 @@ export default function WorkspaceStudio({ projectId, onProjectChange, projectsVe
   const setLlm = (patch) => edit({ llm: { ...draft.llm, ...patch } });
   const savedLlm = project.config?.llm;
 
-  const activeNames = meta.roles.filter(isActive).map((r) => r.name);
   const loopDefault = meta.loop_default;
 
   // Qué pasos ya se apartan de la configuración preestablecida (punto naranja en el stepper).
   const fichaChanged = meta.roles.some((role) =>
     Object.entries(draft.roles[role.id] || {}).some(([key, value]) => value.trim() && value.trim() !== role.ficha_default[key])
   );
+  const loopChanged = Object.keys(DEFAULT_LOOP).some((key) => (draft.loop[key] ?? null) !== (loopDefault[key] ?? null));
   const changedSteps = {
-    constitution: Boolean(draft.constitution.trim()),
-    roles: fichaChanged,
-    pipeline: draft.pipeline.length > 0,
-    skills: draft.skills.disabled.length > 0 || draft.skills.custom.length > 0,
+    equipo: fichaChanged || draft.pipeline.length > 0,
+    reglas: Boolean(draft.constitution.trim()) || draft.skills.disabled.length > 0 || draft.skills.custom.length > 0,
     guardrails: draft.guardrails.length > 0,
-    attempts:
-      draft.loop.max_review_cycles !== loopDefault.max_review_cycles ||
-      draft.loop.max_validation_retries !== loopDefault.max_validation_retries ||
-      (draft.loop.context_budget ?? null) !== (loopDefault.context_budget ?? null),
-    human: draft.loop.human_on_block !== loopDefault.human_on_block || draft.loop.require_approval !== loopDefault.require_approval,
+    loop: loopChanged,
     llm: draft.ownLlm,
   };
   const steps = STEPS.map((s) => ({ ...s, changed: changedSteps[s.id] }));
@@ -659,7 +646,7 @@ export default function WorkspaceStudio({ projectId, onProjectChange, projectsVe
   const saved = project.config || {};
   const goTo = (target) => {
     setCustomizing(true);
-    setStep(target);
+    setStep(STEP_OF[target] || target);
   };
   const savedLoop = { ...loopDefault, ...(saved.loop || {}) };
   const summary = [
@@ -684,14 +671,39 @@ export default function WorkspaceStudio({ projectId, onProjectChange, projectsVe
     },
     { step: "llm", label: "Cerebro CIX", value: saved.cerebro?.perfil ? `Perfil ${saved.cerebro.perfil}` : "Perfil global" },
   ];
+  const stackLabel = (id) => profiles.find((p) => p.id === id)?.label || id;
   const overviewCard = (
     <Card>
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <CardTitle className="flex items-center gap-1.5">Tu equipo en “{project.name}”</CardTitle>
-        <span className="text-[11px] text-muted-foreground">
-          {project.run_count ? `${project.run_count} corrida(s)` : "Sin corridas todavía"} · haz clic en un rol o ficha para cambiarlo
+        <span className="text-[12px] text-muted-foreground">
+          {project.run_count ? `${project.run_count} corrida(s)` : "Sin corridas todavía"}
+          {isCustomized(project) ? " · personalizado" : " · configuración preestablecida"}
         </span>
       </div>
+
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-[13px]">
+        <span className="font-semibold text-foreground">Stack</span>
+        {canPickStack ? (
+          <select className={selectClass} value={stackChoice || ""} onChange={(e) => handleStackPick(e.target.value)}>
+            <option value="">Elige un stack…</option>
+            {profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label || p.id}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <strong className="text-foreground">{stackLabel(project.config.stack)}</strong>
+        )}
+        <span className="text-[12px] text-muted-foreground">
+          {canPickStack ? "Queda fijo desde la primera corrida." : "Fijo: un workspace, un producto."}
+        </span>
+        <button type="button" onClick={handleDuplicate} className="flex items-center gap-1 text-[12px] text-accent hover:underline">
+          <Copy className="size-3" /> Duplicar para otro stack
+        </button>
+      </div>
+
       <TeamChain project={project} onSelect={(target) => goTo(target)} />
       <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {summary.map((item) => (
@@ -701,64 +713,23 @@ export default function WorkspaceStudio({ projectId, onProjectChange, projectsVe
             onClick={() => goTo(item.step)}
             className="rounded-md border border-border bg-panel-2 px-2.5 py-2 text-left hover:border-accent"
           >
-            <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{item.label}</div>
-            <div className="text-[12px] font-medium text-foreground">{item.value}</div>
+            <div className="text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">{item.label}</div>
+            <div className="text-[12.5px] font-medium text-foreground">{item.value}</div>
           </button>
         ))}
       </div>
-    </Card>
-  );
 
-  const presetCard = (
-    <Card className="border-accent">
-      <CardTitle className="mb-1 flex items-center gap-1.5">
-        <ShieldCheck className="size-3.5 text-accent" /> Paso 2 · ¿Usas la configuración preestablecida o la personalizas?
-      </CardTitle>
-      <p className="m-0 mb-3 text-[12.5px] text-muted-foreground">
-        “{project.name}” ya tiene una configuración preestablecida y puede correr tal cual. Si la personalizas, partes
-        de esa misma configuración y cambias solo lo que quieras.
-      </p>
-      <div className="grid gap-3 text-[12px] md:grid-cols-3">
-        <div className="rounded-md border border-border bg-panel-2 p-2.5">
-          <div className="mb-1 font-semibold text-foreground">Agentes</div>
-          <div className="text-muted-foreground">
-            {activeNames.join(", ")}. Cada uno con su ficha preestablecida (objetivo, puede, no puede, listo cuando).
-          </div>
+      {!customizing && (
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+          <Button variant="cta" onClick={onUsePreset}>
+            <Play className="size-3.5" /> Correr así
+          </Button>
+          <Button variant="secondary" onClick={() => setCustomizing(true)}>
+            <Pencil className="size-3.5" /> Personalizar
+          </Button>
+          <span className="text-[12px] text-muted-foreground">Haz clic en un rol o una ficha para cambiar solo eso.</span>
         </div>
-        <div className="rounded-md border border-border bg-panel-2 p-2.5">
-          <div className="mb-1 font-semibold text-foreground">Guardrails</div>
-          <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-muted-foreground">
-            {meta.builtin_guardrails.map((g, i) => (
-              <li key={i}>
-                <span className="font-semibold text-accent">SI</span> {g.si}{" "}
-                <span className="font-semibold text-accent">ENTONCES</span> {g.entonces}.
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="rounded-md border border-border bg-panel-2 p-2.5">
-          <div className="mb-1 font-semibold text-foreground">Loop</div>
-          <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-muted-foreground">
-            <li>
-              Si el Review gate bloquea {loopDefault.max_review_cycles} veces,{" "}
-              {loopDefault.human_on_block ? "decide una persona" : "la corrida se corta"}.
-            </li>
-            <li>
-              Si el Review gate pasa, {loopDefault.require_approval ? "una persona aprueba el Deploy" : "sigue sin preguntar"}.
-            </li>
-            <li>Una entrega inválida se pide de nuevo hasta {loopDefault.max_validation_retries} veces.</li>
-            <li>Constitution: el perfil de stack que elijas al correr.</li>
-          </ul>
-        </div>
-      </div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button variant="cta" onClick={onUsePreset}>
-          <Play className="size-3.5" /> Usar la preestablecida y correr
-        </Button>
-        <Button variant="secondary" onClick={() => setCustomizing(true)}>
-          <Pencil className="size-3.5" /> Personalizar a partir de ella
-        </Button>
-      </div>
+      )}
     </Card>
   );
 
@@ -766,22 +737,20 @@ export default function WorkspaceStudio({ projectId, onProjectChange, projectsVe
     <div className="flex flex-col gap-[18px]">
       {header}
       {overviewCard}
-      {!customizing && presetCard}
 
       {customizing && (
         <Card>
           <CardTitle className="mb-1 flex items-center gap-1.5">
-            <Pencil className="size-3.5 text-accent" /> Paso 3 · Personaliza “{project.name}”, un tema a la vez
+            <Pencil className="size-3.5 text-accent" /> Personalizar
           </CardTitle>
-          <p className="m-0 mb-3 text-[11.5px] text-muted-foreground">
-            Partes de la configuración preestablecida. El punto naranja marca lo que ya cambiaste; puedes saltar entre pasos y
-            guardar al final.
+          <p className="m-0 mb-3 text-[12px] text-muted-foreground">
+            Partes de la preestablecida. El punto naranja marca lo que ya cambiaste.
           </p>
           <Stepper steps={steps} current={step} onSelect={setStep} />
         </Card>
       )}
 
-      {customizing && step === "constitution" && (
+      {customizing && step === "reglas" && (
       <Block
         title="Constitution"
         hint="Las reglas no negociables del equipo. Todos los agentes las reciben en cada fase. Vacía = se usa el perfil de stack que elijas al correr."
@@ -811,7 +780,7 @@ export default function WorkspaceStudio({ projectId, onProjectChange, projectsVe
       </Block>
       )}
 
-      {customizing && step === "roles" && (
+      {customizing && step === "equipo" && (
       <Block
         title="Agentes"
         hint="Una ficha por rol, ya llena con la preestablecida: cambia lo que quieras. Qué recibe y qué entrega lo fija el pipeline. Un campo vacío vuelve al texto preestablecido."
@@ -870,7 +839,7 @@ export default function WorkspaceStudio({ projectId, onProjectChange, projectsVe
       </Block>
       )}
 
-      {customizing && step === "pipeline" && (
+      {customizing && step === "equipo" && (
         <Block
           title="Roles extra del equipo"
           hint="Sumá hasta 4 roles a la cadena: un productor entrega su propio documento (ej. UX Designer después del Product Owner); un gate revisa y, si bloquea, devuelve la cadena a un rol anterior (ej. Compliance después del Developer)."
@@ -884,7 +853,7 @@ export default function WorkspaceStudio({ projectId, onProjectChange, projectsVe
         </Block>
       )}
 
-      {customizing && step === "skills" && (
+      {customizing && step === "reglas" && (
         <SkillsCard
           stackId={stackChoice}
           profiles={profiles}
@@ -892,8 +861,7 @@ export default function WorkspaceStudio({ projectId, onProjectChange, projectsVe
           value={draft.skills}
           onChange={(skills) => edit({ skills })}
           limits={limits.skills || SKILL_LIMITS}
-          canPickStack={canPickStack}
-          onStackChange={(stack) => edit({ stack })}
+          canPickStack={false}
         />
       )}
 
@@ -1041,7 +1009,7 @@ export default function WorkspaceStudio({ projectId, onProjectChange, projectsVe
       </Block>
       )}
 
-      {customizing && step === "attempts" && (
+      {customizing && step === "loop" && (
       <Block
         title="Intentos"
         hint="Cuántas veces insiste el equipo de agentes antes de frenar. Más intentos = más calidad posible, pero también más tiempo y más tokens."
@@ -1094,7 +1062,7 @@ export default function WorkspaceStudio({ projectId, onProjectChange, projectsVe
       </Block>
       )}
 
-      {customizing && step === "human" && (
+      {customizing && step === "loop" && (
       <Block
         title="Aprobaciones humanas"
         hint="En qué momentos la corrida se detiene a esperar a una persona."
@@ -1129,9 +1097,9 @@ export default function WorkspaceStudio({ projectId, onProjectChange, projectsVe
       </Block>
       )}
 
-      {(!customizing || step === "llm") && (
+      {customizing && step === "llm" && (
       <Block
-        title={customizing ? "LLM del workspace" : "LLM del workspace (opcional)"}
+        title="LLM del workspace (opcional)"
         hint="Con tu propia API key tu grupo tiene su propio límite de uso y no compite con los demás. Sin esto, se usa el LLM del servidor."
       >
         <label className="mb-2 flex items-center gap-2 text-[12.5px]">
@@ -1196,7 +1164,7 @@ export default function WorkspaceStudio({ projectId, onProjectChange, projectsVe
       </Block>
       )}
 
-      {(!customizing || step === "llm") && (
+      {customizing && step === "llm" && (
         <Block
           title="Perfil en el Cerebro CIX (opcional)"
           hint="Qué laboratorio del cerebro ve este workspace al elegir una Solución como requerimiento (ej. p2p, ahorro). Vacío = el perfil global de Integraciones."

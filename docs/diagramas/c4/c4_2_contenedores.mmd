@@ -1,0 +1,41 @@
+%% C4 · Nivel 2 · Contenedores — un solo repo y una sola imagen Docker: el frontend va embebido en la app.
+flowchart TB
+    usuario(["<b>Integrante de equipo</b><br/>[Persona]"])
+    admin(["<b>Administrador</b><br/>[Persona]"])
+
+    subgraph sdlc["SDLC Agent Loop [Sistema · repo sdlc-agent-loop-langgraph · 1 imagen Docker]"]
+        direction TB
+        spa["<b>Dashboard</b><br/>[Contenedor: React 18 · Vite · Tailwind · three.js]<br/><small>SPA que corre en el navegador. Se compila en el Dockerfile<br/>y la app la sirve como estático en / (mismo origen)</small>"]
+        app["<b>Aplicación</b><br/>[Contenedor: Python 3.12 · FastAPI + Uvicorn + LangGraph]<br/><small>/api: REST · /api/events: SSE en vivo<br/>Orquestador, grafo de agentes, guardrails,<br/>harness y grafo de conocimiento en el mismo proceso</small>"]
+        db[("<b>Base de datos</b><br/>[PostgreSQL 16 · local: SQLite]<br/><small>Workspaces, corridas, eventos,<br/>configuración y dueños</small>")]
+        files[("<b>Archivos</b><br/>[Azure Files · local: carpetas]<br/><small>artifacts/: entregas por corrida<br/>vault/: wiki markdown del conocimiento</small>")]
+    end
+
+    entra["<b>Microsoft Entra ID</b><br/>[Sistema externo]"]
+    llm["<b>Proveedor de LLM</b><br/>[Sistema externo]<br/><small>Foundry en Azure</small>"]
+    github["<b>GitHub</b><br/>[Sistema externo · opcional]"]
+    atlassian["<b>Jira y Confluence</b><br/>[Sistema externo · opcional]"]
+    cerebro["<b>CIX Brain Graph</b><br/>[Sistema · opcional]"]
+
+    usuario -- "Usa<br/>[HTTPS]" --> spa
+    admin -- "Usa<br/>[HTTPS]" --> spa
+    spa -- "Llama a la API<br/>[JSON · HTTPS]" --> app
+    app -. "Eventos de la corrida<br/>[SSE]" .-> spa
+    entra -- "Identidad en cabeceras<br/>[Easy Auth]" --> app
+    app -- "Lee y escribe<br/>[psycopg · token Entra ID]" --> db
+    app -- "Escribe entregas<br/>y páginas" --> files
+    app -- "Una llamada por intento<br/>de cada fase [API]" --> llm
+    app -- "Repo + PR [REST]" --> github
+    app -. "Historias y páginas [REST]" .-> atlassian
+    app -. "Contexto y entrega [MCP]" .-> cerebro
+
+    classDef person fill:#08427B,stroke:#073B6F,color:#fff
+    classDef system fill:#1168BD,stroke:#0B4884,color:#fff
+    classDef container fill:#438DD5,stroke:#3C7FC0,color:#fff
+    classDef component fill:#85BBF0,stroke:#5D82A8,color:#000
+    classDef ext fill:#999999,stroke:#8A8A8A,color:#fff
+    class usuario,admin person
+    class spa,app,db,files container
+    class entra,llm,github,atlassian ext
+    class cerebro system
+    style sdlc fill:none,stroke:#444,stroke-dasharray:6 4
